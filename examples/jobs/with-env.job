@@ -1,0 +1,5 @@
+{
+  "command": "python -c \"import os; print('Cześć', os.environ['GREETING'], '| token:', os.environ['SCHED_FENCING_TOKEN'])\"",
+  "priority": 4,
+  "env": {"GREETING": "studencie"}
+}

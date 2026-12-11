@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scattered Scheduler · dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⬢</text></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">⬢</div>
+      <div>
+        <h1>Scattered <span>Scheduler</span></h1>
+        <p class="subtitle">rozproszony scheduler zadań bez serwera centralnego</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <code id="shared-dir" class="shared-dir">—</code>
+      <div id="live" class="live offline"><i></i><span>łączenie…</span></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpis" id="kpis">
+      <div class="kpi" data-key="nodes_alive" style="--c: var(--green)"><b>0</b><span>aktywne węzły</span></div>
+      <div class="kpi" data-key="queued" style="--c: var(--magenta)"><b>0</b><span>w kolejce</span></div>
+      <div class="kpi" data-key="running" style="--c: var(--blue)"><b>0</b><span>wykonywane</span></div>
+      <div class="kpi" data-key="done" style="--c: var(--cyan)"><b>0</b><span>zakończone</span></div>
+      <div class="kpi" data-key="failed" style="--c: var(--red)"><b>0</b><span>błędy</span></div>
+      <div class="kpi" data-key="takeovers" style="--c: var(--amber)"><b>0</b><span>przejęcia ⚡</span></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Węzły klastra</h2>
+        <span class="hint">heartbeat oceniany wg licznika <code>seq</code>, nie zegara ściennego</span>
+      </div>
+      <div class="nodes" id="nodes"><div class="empty">Brak węzłów. Uruchom <code>scheduler node</code>.</div></div>
+    </section>
+
+    <section class="board">
+      <div class="column" data-col="queue">
+        <div class="col-head"><h3>Kolejka</h3><span class="count" id="c-queue">0</span></div>
+        <div class="cards" id="col-queue"></div>
+      </div>
+      <div class="column" data-col="running">
+        <div class="col-head"><h3>Wykonywane</h3><span class="count" id="c-running">0</span></div>
+        <div class="cards" id="col-running"></div>
+      </div>
+      <div class="column" data-col="done">
+        <div class="col-head"><h3>Zakończone</h3><span class="count" id="c-done">0</span></div>
+        <div class="cards" id="col-done"></div>
+      </div>
+      <div class="column" data-col="failed">
+        <div class="col-head"><h3>Błędy</h3><span class="count" id="c-failed">0</span></div>
+        <div class="cards" id="col-failed"></div>
+      </div>
+    </section>
+
+    <section class="split">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Przepustowość</h2>
+          <span class="legend"><i class="dot ok"></i>zakończone <i class="dot bad"></i>błędy · ostatnie 15 min</span>
+        </div>
+        <div id="chart" class="chart"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Dodaj zadanie</h2></div>
+        <form id="job-form" class="job-form" autocomplete="off">
+          <label class="wide">Komenda
+            <input name="command" required placeholder="python -c &quot;print('hello')&quot;" value="python -c &quot;import time; time.sleep(3); print('hello')&quot;">
+          </label>
+          <label>Priorytet <output id="prio-out">5</output>
+            <input type="range" name="priority" min="0" max="10" value="5">
+          </label>
+          <label>Liczba<input type="number" name="count" min="1" max="100" value="1"></label>
+          <label>Timeout [s]<input type="number" name="timeout" min="1" value="60"></label>
+          <label>Ponowienia<input type="number" name="max_retries" min="0" max="20" value="2"></label>
+          <label>Nazwa<input name="name" placeholder="moje-zadanie" maxlength="60"></label>
+          <div class="actions wide">
+            <button type="submit" class="btn primary">➕ Dodaj do kolejki</button>
+            <button type="button" class="btn ghost" id="demo-btn">🎲 10 zadań demo</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Oś zdarzeń</h2><span class="hint">scalona z dzienników <code>events/*.jsonl</code> wszystkich węzłów</span></div>
+      <ol class="timeline" id="events"></ol>
+    </section>
+  </main>
+
+  <footer>
+    Każdy węzeł koordynuje się wyłącznie przez współdzielony katalog: tokeny <code>O_EXCL</code> + atomowe <code>rename</code>.
+    Dashboard jest tylko obserwatorem, a klaster działa bez niego.
+  </footer>
+
+  <dialog id="log-dialog">
+    <div class="dialog-head">
+      <h3 id="log-title">log</h3>
+      <button class="btn ghost" id="log-close">✕</button>
+    </div>
+    <pre id="log-body">…</pre>
+  </dialog>
+
+  <div class="toasts" id="toasts"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

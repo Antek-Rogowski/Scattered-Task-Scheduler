@@ -1,0 +1,26 @@
+# Wariant „prawdziwie rozproszony”: katalog współdzielony to udział SMB/CIFS.
+#
+# Na każdej maszynie (z tym samym plikiem .env):
+#   docker compose -f docker-compose.yml -f docker-compose.smb.yml up -d node-1
+# a na jednej z nich dodatkowo dashboard:
+#   docker compose -f docker-compose.yml -f docker-compose.smb.yml up -d dashboard
+#
+# Plik .env (nie commitować!):
+#   SMB_HOST=192.168.1.10
+#   SMB_SHARE=scheduler
+#   SMB_USER=scheduler
+#   SMB_PASSWORD=...
+#
+# Opcje montowania:
+#   vers=3.0     SMB3: atomowe CREATE z FILE_CREATE (tokeny O_EXCL) i rename po stronie serwera
+#   actimeo=1    krótki cache atrybutów, więc heartbeaty innych węzłów widać szybko
+#   cache=strict spójność danych między klientami
+#   uid/gid=1000 pliki należą do użytkownika `scheduler` z obrazu
+
+volumes:
+  shared:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//${SMB_HOST:?ustaw SMB_HOST}/${SMB_SHARE:-scheduler}"
+      o: "username=${SMB_USER:?ustaw SMB_USER},password=${SMB_PASSWORD:?ustaw SMB_PASSWORD},vers=3.0,uid=1000,gid=1000,file_mode=0664,dir_mode=0775,actimeo=1,cache=strict"

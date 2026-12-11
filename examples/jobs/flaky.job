@@ -1,0 +1,5 @@
+{
+  "command": "python -c \"import random, sys; ok = random.random() < 0.4; print('sukces' if ok else 'awaria'); sys.exit(0 if ok else 1)\"",
+  "priority": 6,
+  "max_retries": 4
+}

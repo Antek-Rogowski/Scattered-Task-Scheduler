@@ -1,0 +1,5 @@
+{
+  "command": "python -c \"import time; time.sleep(2); print('raport wygenerowany')\"",
+  "priority": 1,
+  "timeout": 30
+}

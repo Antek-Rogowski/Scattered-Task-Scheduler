@@ -1,0 +1,6 @@
+{
+  "command": "python -c \"import time; time.sleep(120)\"",
+  "priority": 3,
+  "timeout": 3,
+  "max_retries": 0
+}

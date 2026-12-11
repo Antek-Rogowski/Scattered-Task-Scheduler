@@ -1,0 +1,6 @@
+{
+  "command": "python -c \"import time; print('kopiowanie...'); time.sleep(5); print('kopia gotowa')\"",
+  "priority": 10,
+  "timeout": 60,
+  "max_retries": 3
+}

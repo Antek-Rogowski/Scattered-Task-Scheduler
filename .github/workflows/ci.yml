@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -e ".[dashboard,dev]"
+      - run: ruff check src dashboard tests
+      - run: mypy src dashboard
+      - run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f docker/Dockerfile -t scattered-scheduler:ci .
+      - name: Smoke test (3 węzły + 20 zadań)
+        run: |
+          docker volume create sched-ci
+          for i in 1 2 3; do docker run -d --name n$i -v sched-ci:/shared scattered-scheduler:ci node; done
+          docker run --rm -v sched-ci:/shared scattered-scheduler:ci submit -c "python -c \"print(42)\"" -n 20
+          for _ in $(seq 60); do
+            done=$(docker run --rm -v sched-ci:/shared --entrypoint sh scattered-scheduler:ci -c 'ls /shared/done/*.json 2>/dev/null | wc -l')
+            [ "$done" -eq 20 ] && echo "OK: 20/20" && exit 0
+            sleep 1
+          done
+          echo "timeout"; exit 1

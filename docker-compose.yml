@@ -1,0 +1,79 @@
+# Klaster demonstracyjny: 3 węzły + dashboard + generator zadań na wspólnym wolumenie.
+#
+#   docker compose up --build            # start (dashboard: http://localhost:8080)
+#   docker compose logs -f node-1        # kolorowe logi jednego węzła
+#   docker compose run --rm monitor      # monitor całego klastra w terminalu (TUI)
+#   docker compose --profile extra up -d --scale node-extra=3   # dołóż kolejne węzły
+#   ./scripts/chaos.sh  /  .\scripts\chaos.ps1                  # scenariusze awarii
+#
+# Węzły na różnych maszynach: docker-compose.smb.yml podmienia wolumen na udział SMB.
+
+name: scattered-scheduler
+
+x-base: &base
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  image: scattered-scheduler:latest
+  init: true            # tini jako PID 1: przekazuje sygnały i sprząta procesy-zombie
+  tty: true             # kolorowe logi w `docker compose logs`
+  volumes:
+    - shared:/shared
+  environment: &env
+    SCHED_HEARTBEAT_INTERVAL: "2"
+    SCHED_NODE_TIMEOUT: "10"
+    SCHED_AGING_PER_MINUTE: "1"
+    SCHED_LOG_LEVEL: INFO
+
+x-node: &node
+  <<: *base
+  command: ["node"]
+  stop_grace_period: 30s   # czas na dokończenie bieżących zadań przy `docker compose stop`
+  environment:
+    <<: *env
+    SCHED_SLOTS: "2"
+    SCHED_SHUTDOWN_GRACE: "20"
+
+services:
+  node-1:
+    <<: *node
+    hostname: node-1
+  node-2:
+    <<: *node
+    hostname: node-2
+  node-3:
+    <<: *node
+    hostname: node-3
+
+  # Dodatkowe, skalowalne węzły: docker compose --profile extra up -d --scale node-extra=3
+  node-extra:
+    <<: *node
+    profiles: ["extra"]
+
+  dashboard:
+    <<: *base
+    command: ["dashboard", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "${DASHBOARD_PORT:-8080}:8080"   # zajęty port? DASHBOARD_PORT=8088 docker compose up
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  producer:
+    <<: *base
+    command: ["demo-producer", "--rate", "0.6", "--fail-ratio", "0.12"]
+    depends_on:
+      dashboard:
+        condition: service_started
+
+  # Monitor TUI całego klastra: docker compose run --rm monitor
+  monitor:
+    <<: *base
+    command: ["monitor"]
+    stdin_open: true
+    profiles: ["tools"]
+
+volumes:
+  shared:

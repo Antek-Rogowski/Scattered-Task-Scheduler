@@ -1,0 +1,4 @@
+{
+  "command": "python -c \"print('Witaj z rozproszonego schedulera!')\"",
+  "priority": 5
+}
