@@ -168,16 +168,21 @@ class Node:
         """
         if self._fenced.is_set() or (self._stop.is_set() and not self.running_jobs()):
             return
-        # Kolejność: najpierw flaga, potem lista zadań (patrz komentarz w _start).
-        self._fenced.set()
+        # Dziennik i ID zapamiętujemy, zanim ustawimy flagę. Po jej ustawieniu pętla główna
+        # może w każdej chwili przełączyć węzeł na nową inkarnację.
+        events, old_id = self.events, self.node_id
+        # Kolejność ma znaczenie:
+        # 1. najpierw „potrzebna nowa tożsamość”, potem flaga, bo pętla główna po zobaczeniu
+        #    flagi nie może odnowić lease'a pod starym ID;
+        # 2. najpierw flaga, potem lista zadań (patrz komentarz w _start).
         self._needs_new_identity = True
+        self._fenced.set()
         jobs = self.running_jobs()
         for rj in jobs:
             rj.cancel("fenced")
         self._wake.set()
-        self.events.emit(
-            EventKind.FENCED,
-            f"lease wygasł, przerwano {len(jobs)} zadań, ID {self.node_id} wycofane",
+        events.emit(
+            EventKind.FENCED, f"lease wygasł, przerwano {len(jobs)} zadań, ID {old_id} wycofane"
         )
 
     def _handle_fenced(self) -> None:

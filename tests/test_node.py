@@ -17,6 +17,15 @@ def results(shared: SharedDir, directory: str = "done") -> dict[str, JobResult]:
     return {p.stem: JobResult.model_validate_json(p.read_bytes()) for p in shared.list_json(folder)}
 
 
+def heartbeat_state(shared: SharedDir) -> str | None:
+    for path in shared.nodes.glob("*.json"):
+        try:
+            return str(json.loads(path.read_text(encoding="utf-8"))["state"])
+        except (OSError, ValueError):
+            return None  # plik właśnie podmieniany, więc spróbujemy ponownie
+    return None
+
+
 def kinds(node: object) -> list[EventKind]:
     return [e.kind for e in node.events.recent]  # type: ignore[attr-defined]
 
@@ -94,9 +103,8 @@ def test_graceful_shutdown_releases_job(shared: SharedDir, runner: NodeRunner) -
     # Powrót do kolejki jako nowa generacja, ale bez liczenia nieudanej próby.
     wait_for(lambda: (shared.queue / f"{job_id}__g2.job").exists(), timeout=15)
     assert json.loads((shared.queue / f"{job_id}__g2.job").read_text())["failures"] == 0
-    wait_for(lambda: bool(list(shared.nodes.glob("*.json"))))
-    hb = json.loads(next(shared.nodes.glob("*.json")).read_text())
-    assert hb["state"] == "stopped"
+    # Stan „stopped” węzeł zapisuje jako ostatni krok zamykania, już po oddaniu zadania.
+    wait_for(lambda: heartbeat_state(shared) == "stopped")
     assert EventKind.RELEASED in kinds(node)
 
 

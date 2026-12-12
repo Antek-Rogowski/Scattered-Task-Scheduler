@@ -13,7 +13,6 @@ import os
 import random
 import subprocess
 import sys
-import time
 from collections import defaultdict
 from pathlib import Path
 
@@ -27,8 +26,8 @@ from scheduler.storage import SharedDir
 LEDGER_SCRIPT = Path(__file__).parent / "helpers" / "ledger_job.py"
 
 FAST_ENV = {
-    "SCHED_HEARTBEAT_INTERVAL": "0.3",
-    "SCHED_NODE_TIMEOUT": "2.4",
+    "SCHED_HEARTBEAT_INTERVAL": "0.4",
+    "SCHED_NODE_TIMEOUT": "5",  # lease 2.5 s: zapas na wolne runnery CI
     "SCHED_POLL_INTERVAL": "0.05",
     "SCHED_MAX_POLL_INTERVAL": "0.3",
     "SCHED_RECOVERY_INTERVAL": "0.4",
@@ -71,6 +70,19 @@ def assert_no_overlap(runs: dict[str, list[tuple[float, float, bool]]]) -> None:
         executions.sort()
         for (_, prev_end, _), (next_start, _, _) in itertools.pairwise(executions):
             assert next_start > prev_end, f"{job_id}: wykonania nakładają się w czasie!"
+
+
+def in_progress_runs(ledger: Path, node_prefix: str) -> int:
+    """Ile wykonań danego węzła już pisze do księgi i jeszcze się nie skończyło."""
+    count = 0
+    for path in ledger.glob(f"*__{node_prefix}-*__*.log"):
+        try:
+            lines = path.read_text(encoding="utf-8").split()
+        except OSError:
+            continue
+        if lines and lines[-1] != "END":
+            count += 1
+    return count
 
 
 def stop_all(procs: list[subprocess.Popen[bytes]]) -> None:
@@ -123,11 +135,12 @@ def test_chaos_killed_nodes_no_concurrent_execution(cluster) -> None:  # type: i
     wykonania tego samego zadania nie mogą się nakładać w czasie.
     """
     shared, ledger, logs, procs = cluster
-    ids = submit_ledger_jobs(shared, ledger, count=40, durations=(0.5, 1.5))
+    ids = submit_ledger_jobs(shared, ledger, count=40, durations=(1.0, 2.5))
     procs += [spawn_node(shared, f"chaos{i}", logs) for i in range(5)]
 
-    wait_for(lambda: len(list(shared.running.iterdir())) >= 4, timeout=30)
-    time.sleep(0.5)
+    # Zabijamy dopiero wtedy, gdy ofiary naprawdę wykonują zadanie (piszą do księgi).
+    # Stałe opóźnienie zawodziło na wolnych runnerach, bo start procesu bywa tam długi.
+    wait_for(lambda: all(in_progress_runs(ledger, f"chaos{i}") for i in (0, 1)), timeout=60, interval=0.02)
     victims = procs[:2]
     for proc in victims:
         proc.kill()  # SIGKILL / TerminateProcess, bez szansy na sprzątanie
